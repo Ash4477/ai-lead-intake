@@ -1,0 +1,77 @@
+name: ai-lead-intake
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://leads:leads@postgres:5432/leads
+  REDIS_URL: redis://redis:6379
+  # Service-to-service URLs inside the compose network (override the localhost values in .env).
+  NODE_ENV: production
+  N8N_ALERT_WEBHOOK_URL: http://n8n:5678/webhook/lead-alert
+  API_PUBLIC_URL: http://api:3000
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: leads
+      POSTGRES_PASSWORD: leads
+      POSTGRES_DB: leads
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leads -d leads"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  n8n:
+    image: n8nio/n8n:latest
+    ports: ["5678:5678"]
+    environment:
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+      N8N_SECURE_COOKIE: "false"
+      WEBHOOK_URL: http://localhost:5678/
+    volumes: [n8n_data:/home/node/.n8n]
+
+  api:
+    build: ./api
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-env
+    ports: ["3000:3000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 5s
+      retries: 10
+
+  worker:
+    build: ./api
+    command: ["node", "dist/worker.js"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *app-env
+      SERVICE_NAME: worker
+    depends_on:
+      # The API runs migrations on start-up; wait for it so tables exist.
+      api: { condition: service_healthy }
+
+  web:
+    build: ./web
+    ports: ["8080:80"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  n8n_data:

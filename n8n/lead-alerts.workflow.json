@@ -1,0 +1,196 @@
+{
+  "name": "Lead Intake - Alerts",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-alert",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "0b6f8a54-2f3e-4a7c-9b1d-6f0a2c1e4d01",
+      "name": "Lead Alert Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300],
+      "webhookId": "5f2c7c0e-8a41-4d0b-a3a9-1c6d2b7e9f10"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a7d0c3c2-6b5e-4f0a-8c1e-2d3f4a5b6c71",
+              "leftValue": "={{ $json.body.urgency }}",
+              "rightValue": 4,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0b6f8a54-2f3e-4a7c-9b1d-6f0a2c1e4d02",
+      "name": "Urgency >= 4?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales-leads",
+          "mode": "name"
+        },
+        "text": "=:rotating_light: *Hot lead* (urgency {{ $json.body.urgency }}/5, {{ $json.body.intent }})\n*{{ $json.body.name || 'Unknown' }}* {{ $json.body.company ? 'from ' + $json.body.company : '' }} <{{ $json.body.email || 'no email' }}>\nBudget: {{ $json.body.budget_range }}\n> {{ $json.body.summary }}",
+        "otherOptions": {}
+      },
+      "id": "0b6f8a54-2f3e-4a7c-9b1d-6f0a2c1e4d03",
+      "name": "Slack: notify sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [480, 200]
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "sales@example.com",
+        "subject": "=Hot lead: {{ $('Lead Alert Webhook').item.json.body.company || $('Lead Alert Webhook').item.json.body.name || 'new inbound' }} (urgency {{ $('Lead Alert Webhook').item.json.body.urgency }})",
+        "emailFormat": "text",
+        "text": "=Intent: {{ $('Lead Alert Webhook').item.json.body.intent }}\nBudget: {{ $('Lead Alert Webhook').item.json.body.budget_range }}\nEmail: {{ $('Lead Alert Webhook').item.json.body.email }}\n\n{{ $('Lead Alert Webhook').item.json.body.summary }}\n\nLead id: {{ $('Lead Alert Webhook').item.json.body.leadId }}",
+        "options": {}
+      },
+      "id": "0b6f8a54-2f3e-4a7c-9b1d-6f0a2c1e4d04",
+      "name": "Email: notify sales",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [720, 200]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1a1b2c3-0000-4000-8000-000000000001",
+              "name": "leadId",
+              "value": "={{ $('Lead Alert Webhook').item.json.body.leadId }}",
+              "type": "string"
+            },
+            {
+              "id": "c1a1b2c3-0000-4000-8000-000000000002",
+              "name": "alertStatus",
+              "value": "sent",
+              "type": "string"
+            },
+            {
+              "id": "c1a1b2c3-0000-4000-8000-000000000003",
+              "name": "channels",
+              "value": "={{ ['slack', 'email'] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0b6f8a54-2f3e-4a7c-9b1d-6f0a2c1e4d05",
+      "name": "Mark sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [960, 200]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1a1b2c3-0000-4000-8000-000000000004",
+              "name": "leadId",
+              "value": "={{ $('Lead Alert Webhook').item.json.body.leadId }}",
+              "type": "string"
+            },
+            {
+              "id": "c1a1b2c3-0000-4000-8000-000000000005",
+              "name": "alertStatus",
+              "value": "skipped",
+              "type": "string"
+            },
+            {
+              "id": "c1a1b2c3-0000-4000-8000-000000000006",
+              "name": "channels",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0b6f8a54-2f3e-4a7c-9b1d-6f0a2c1e4d06",
+      "name": "Mark skipped",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Lead Alert Webhook').item.json.body.callbackUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ leadId: $json.leadId, alertStatus: $json.alertStatus, channels: $json.channels, executionId: String($execution.id) }) }}",
+        "options": {}
+      },
+      "id": "0b6f8a54-2f3e-4a7c-9b1d-6f0a2c1e4d07",
+      "name": "Report result to API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 300]
+    }
+  ],
+  "connections": {
+    "Lead Alert Webhook": {
+      "main": [[{ "node": "Urgency >= 4?", "type": "main", "index": 0 }]]
+    },
+    "Urgency >= 4?": {
+      "main": [
+        [{ "node": "Slack: notify sales", "type": "main", "index": 0 }],
+        [{ "node": "Mark skipped", "type": "main", "index": 0 }]
+      ]
+    },
+    "Slack: notify sales": {
+      "main": [[{ "node": "Email: notify sales", "type": "main", "index": 0 }]]
+    },
+    "Email: notify sales": {
+      "main": [[{ "node": "Mark sent", "type": "main", "index": 0 }]]
+    },
+    "Mark sent": {
+      "main": [[{ "node": "Report result to API", "type": "main", "index": 0 }]]
+    },
+    "Mark skipped": {
+      "main": [[{ "node": "Report result to API", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
