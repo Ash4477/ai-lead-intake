@@ -1,5 +1,7 @@
 # AI Lead Intake Automation
 
+![AI Lead Intake turning inbound messages into prioritised leads](https://www.adilferoze.tech/previews/ai-lead-intake.webp)
+
 Inbound leads arrive as messy free text (contact forms, emails, LinkedIn DMs). This project turns them into
 structured, prioritised records and alerts sales when something is hot:
 
